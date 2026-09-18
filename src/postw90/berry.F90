@@ -441,6 +441,9 @@ contains
           !   berry_get_shc_klist -> wham_get_eig_deleig ->
           !   pw90common_fourier_R_to_k -> ws_translate_dist
           call berry_print_progress(loop_xyz, 1, num_int_kpts_on_node(my_node_id), 1)
+          if (kubo_adpt_smr) then
+            call io_error('Do not use adpt_smr when calculating T-odd SHC')
+          end if
           if (.not. shc_freq_scan) then
             call berry_get_shc_klist(kpt, shc_k_fermi=shc_k_fermi)
             !check whether needs to tigger adpt kmesh or not.
@@ -573,6 +576,9 @@ contains
           !   berry_get_shc_klist -> wham_get_eig_deleig ->
           !   pw90common_fourier_R_to_k -> ws_translate_dist
           call berry_print_progress(loop_xyz, my_node_id, PRODUCT(berry_kmesh) - 1, num_nodes)
+          if (kubo_adpt_smr) then
+            call io_error('Do not use adpt_smr when calculating T-odd SHC')
+          end if
           if (.not. shc_freq_scan) then
             call berry_get_shc_klist(kpt, shc_k_fermi=shc_k_fermi)
             !check whether needs to tigger adpt kmesh or not.
@@ -1125,9 +1131,9 @@ contains
           '----------------------------------------------------------'
         !
         if (.not. shc_freq_scan) then
-          file_name = trim(seedname)//'-shc-fermiscan'//'.dat'
+          file_name = trim(seedname)//'-shc-todd-fermiscan'//'.dat'
         else
-          file_name = trim(seedname)//'-shc-freqscan'//'.dat'
+          file_name = trim(seedname)//'-shc-todd-freqscan'//'.dat'
         endif
         file_name = trim(file_name)
         file_unit = io_file_unit()
@@ -1785,7 +1791,7 @@ contains
     !   Junfeng Qiao (18/8/2018)                                         !
     !====================================================================!
 
-    use w90_constants, only: dp, cmplx_0, cmplx_i
+    use w90_constants, only: dp, cmplx_0, cmplx_i, pi
     use w90_utility, only: utility_rotate
     use w90_parameters, only: num_wann, kubo_eigval_max, kubo_nfreq, &
       kubo_freq_list, kubo_adpt_smr, kubo_smr_fixed_en_width, &
@@ -1818,7 +1824,8 @@ contains
     ! Adaptive smearing
     !
     real(kind=dp)    :: del_eig(num_wann, 3), joint_level_spacing, &
-                        eta_smr, Delta_k, vdum(3)
+                        eta_smr, Delta_k, vdum(3), &
+                        rfac_todd(num_wann, num_wann, nfermi)
 
     integer          :: n, m, i, ifreq
     real(kind=dp)    :: eig(num_wann)
@@ -1874,9 +1881,17 @@ contains
     if (lfreq) then
       call pw90common_get_occ(eig, occ_freq, fermi_energy_list(1))
     elseif (lfermi) then
+      ! get real fac matrix for T-odd shc calculation
       ! get occ for different fermi_energy
       do i = 1, nfermi
-        call pw90common_get_occ(eig, occ_fermi(:, i), fermi_energy_list(i))
+        ! call pw90common_get_occ(eig, occ_fermi(:, i), fermi_energy_list(i))
+        do n = 1, num_wann
+          do m = 1, num_wann
+            rfac_todd(m, n, i) = 1.0_dp * kubo_smr_fixed_en_width**2 / &
+            (((eig(m)-fermi_energy_list(i))**2 + kubo_smr_fixed_en_width**2) * &
+            ((eig(n)-fermi_energy_list(i))**2 + kubo_smr_fixed_en_width**2))
+          end do
+        end do
       end do
     end if
 
@@ -1888,14 +1903,15 @@ contains
         omega = 0.0_dp
       end if
       do m = 1, num_wann
-        if (m == n) cycle
-        if (eig(m) > kubo_eigval_max .or. eig(n) > kubo_eigval_max) cycle
+        ! if (m == n) cycle
+        ! if (eig(m) > kubo_eigval_max .or. eig(n) > kubo_eigval_max) cycle
 
         rfac = eig(m) - eig(n)
         !this will calculate AHC
         !prod = -rfac*cmplx_i*AA(n, m, shc_alpha) * rfac*cmplx_i*AA(m, n, shc_beta)
         prod = js_k(n, m)*cmplx_i*rfac*AA(m, n, shc_beta)
         if (kubo_adpt_smr) then
+          ! T-odd calculate should not use adpt_smr
           ! Eq.(35) YWVS07
           vdum(:) = del_eig(m, :) - del_eig(n, :)
           joint_level_spacing = sqrt(dot_product(vdum(:), vdum(:)))*Delta_k
@@ -1905,26 +1921,31 @@ contains
           eta_smr = kubo_smr_fixed_en_width
         endif
         if (lfreq) then
+          ! NOT SUPPORT lfreq
           do ifreq = 1, kubo_nfreq
             cdum = real(kubo_freq_list(ifreq), dp) + cmplx_i*eta_smr
             cfac = -2.0_dp/(rfac**2 - cdum**2)
             omega_list(ifreq) = omega_list(ifreq) + cfac*aimag(prod)
           end do
+          ! NOT SUPPORT lfreq
         else if (lfermi .or. lband) then
-          rfac = -2.0_dp/(rfac**2 + eta_smr**2)
-          omega = omega + rfac*aimag(prod)
+          do i = 1, nfermi
+            shc_k_fermi(i) = shc_k_fermi(i) + -1.0_dp/pi*rfac_todd(m, n, i)*real(prod)
+          end do
+          ! rfac = -2.0_dp/(rfac**2 + eta_smr**2)
+          ! omega = omega + rfac*aimag(prod)
         end if
       enddo
 
-      if (lfermi) then
-        do i = 1, nfermi
-          shc_k_fermi(i) = shc_k_fermi(i) + occ_fermi(n, i)*omega
-        end do
-      else if (lfreq) then
-        shc_k_freq = shc_k_freq + occ_freq(n)*omega_list
-      else if (lband) then
-        shc_k_band(n) = omega
-      end if
+      ! if (lfermi) then
+      !   do i = 1, nfermi
+      !     shc_k_fermi(i) = shc_k_fermi(i) + occ_fermi(n, i)*omega
+      !   end do
+      ! else if (lfreq) then
+      !   shc_k_freq = shc_k_freq + occ_freq(n)*omega_list
+      ! else if (lband) then
+      !   shc_k_band(n) = omega
+      ! end if
     enddo
 
     !if (lfermi) then
