@@ -1883,11 +1883,12 @@ contains
     elseif (lfermi) then
       ! get real fac matrix for T-odd shc calculation
       ! get occ for different fermi_energy
+      rfac_todd = 0.0_dp
       do i = 1, nfermi
         ! call pw90common_get_occ(eig, occ_fermi(:, i), fermi_energy_list(i))
         do n = 1, num_wann
           do m = 1, num_wann
-            rfac_todd(m, n, i) = 1.0_dp * kubo_smr_fixed_en_width**2 / &
+            rfac_todd(m, n, i) = (-1.0_dp/pi) * kubo_smr_fixed_en_width**2 / &
             (((eig(m)-fermi_energy_list(i))**2 + kubo_smr_fixed_en_width**2) * &
             ((eig(n)-fermi_energy_list(i))**2 + kubo_smr_fixed_en_width**2))
           end do
@@ -1929,9 +1930,7 @@ contains
           end do
           ! NOT SUPPORT lfreq
         else if (lfermi .or. lband) then
-          do i = 1, nfermi
-            shc_k_fermi(i) = shc_k_fermi(i) + -1.0_dp/pi*rfac_todd(m, n, i)*real(prod)
-          end do
+          shc_k_fermi(:) = shc_k_fermi(:) + rfac_todd(m, n, :)*real(prod)
           ! rfac = -2.0_dp/(rfac**2 + eta_smr**2)
           ! omega = omega + rfac*aimag(prod)
         end if
