@@ -1910,7 +1910,11 @@ contains
         rfac = eig(m) - eig(n)
         !this will calculate AHC
         !prod = -rfac*cmplx_i*AA(n, m, shc_alpha) * rfac*cmplx_i*AA(m, n, shc_beta)
-        prod = js_k(n, m)*cmplx_i*rfac*AA(m, n, shc_beta)
+        if (m == n) then
+          prod = js_k(n, m)*del_eig(m, shc_beta)
+        else
+          prod = js_k(n, m)*cmplx_i*rfac*AA(m, n, shc_beta)
+        endif
         if (kubo_adpt_smr) then
           ! T-odd calculate should not use adpt_smr
           ! Eq.(35) YWVS07

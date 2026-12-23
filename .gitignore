@@ -7,6 +7,10 @@ w90spn2spn.x
 libwannier.a
 libwannier.so
 libwannier.dylib
+libwannier90_mpi.a
+*backup*
 *~
 *.x.dSYM
 .vscode
+test-suite
+*mod
