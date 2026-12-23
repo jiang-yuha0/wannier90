@@ -197,7 +197,8 @@ contains
             end if
           end do
         else if (kpath_bands_colour == 'shc') then
-          call berry_get_shc_klist(kpt, shc_k_band=shc_k_band)
+          ! pass fermi energy when calc shc_k_bands, only for t-odd
+          call berry_get_shc_klist(kpt, shc_k_fermi=shc_k_fermi, shc_k_band=shc_k_band)
           my_color(:, loop_kpt) = shc_k_band
         end if
       end if
