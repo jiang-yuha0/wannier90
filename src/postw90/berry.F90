@@ -1933,11 +1933,13 @@ contains
             omega_list(ifreq) = omega_list(ifreq) + cfac*aimag(prod)
           end do
           ! NOT SUPPORT lfreq
-        else if (lfermi) then
+        endif 
+        if (lfermi) then
           shc_k_fermi(:) = shc_k_fermi(:) + rfac_todd(m, n, :)*real(prod)
           ! rfac = -2.0_dp/(rfac**2 + eta_smr**2)
           ! omega = omega + rfac*aimag(prod)
-        else if (lband) then
+        endif
+        if (lband) then
           shc_k_band(n) = shc_k_band(n) + rfac_todd(m, n, 1)*real(prod)
         end if
       enddo
